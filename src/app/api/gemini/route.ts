@@ -12,41 +12,63 @@ export async function POST(req: Request) {
       );
     }
 
-    // Menggunakan model Gemini terbaru via endpoint v1beta / generateContent
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          contents: [
-            {
-              parts: [
+    const defaultPrompt = `Buat 20 soal pilihan ganda Asesmen Akhir Semester (AAS) mata pelajaran ${subject || "Ilmu Pengetahuan Sosial"} kelas ${grade || "9"} SMP. Topik: ${topic || "semua materi"}. Kembalikan dalam format JSON murni berupa array objek dengan struktur: [{ id, question, options: [string, string, string, string], correctAnswer: number (0-3), explanation }]. Pastikan tepat 20 soal dan format JSON valid tanpa markdown wrapper.`;
+
+    // Daftar model yang dicoba secara bergantian jika terjadi 503 (High Demand)
+    const models = ["gemini-3.5-flash-lite", "gemini-1.5-flash", "gemini-2.5-flash"];
+    let response = null;
+    let responseData = null;
+
+    for (const model of models) {
+      try {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1/models/${model}:generateContent?key=${apiKey}`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              contents: [
                 {
-                  text: prompt || `Buat soal pilihan ganda Asesmen Akhir Semester (AAS) mata pelajaran ${subject || "Ilmu Pengetahuan Sosial"} kelas ${grade || "9"} SMP. Topik: ${topic || "semua materi"}. Kembalikan dalam format JSON murni berupa array objek dengan struktur: [{ id, question, options: [string, string, string, string], correctAnswer: number (0-3), explanation }]`,
+                  parts: [
+                    {
+                      text: prompt || defaultPrompt,
+                    },
+                  ],
                 },
               ],
-            },
-          ],
-          generationConfig: {
-            responseMimeType: "application/json",
-          },
-        }),
-      }
-    );
+              generationConfig: {
+                responseMimeType: "application/json",
+              },
+            }),
+          }
+        );
 
-    if (!response.ok) {
-      const errText = await response.text();
+        if (res.ok) {
+          response = res;
+          responseData = await res.json();
+          break; // Berhasil, keluar dari loop
+        } else {
+          const errText = await res.text();
+          // Jika bukan error 503, langsung hentikan atau lanjut
+          if (res.status !== 503) {
+            console.warn(`Model ${model} failed with status ${res.status}: ${errText}`);
+          }
+        }
+      } catch (e) {
+        console.warn(`Error fetching model ${model}:`, e);
+      }
+    }
+
+    if (!response || !responseData) {
       return NextResponse.json(
-        { error: `Gemini API error: ${errText}` },
-        { status: response.status }
+        { error: "Gemini API sedang sibuk (503 High Demand). Silakan coba klik 'Ganti Soal Baru (AI)' beberapa saat lagi." },
+        { status: 503 }
       );
     }
 
-    const data = await response.json();
-    const candidateText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+    const candidateText = responseData.candidates?.[0]?.content?.parts?.[0]?.text;
 
     if (!candidateText) {
       return NextResponse.json(
