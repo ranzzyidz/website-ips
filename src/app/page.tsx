@@ -29,9 +29,11 @@ export default function Home() {
   }, []);
 
   const loadQuestions = async () => {
+    setLoading(true);
+    setError(null);
     try {
       const cachedQuestions = await get<QuizQuestion[]>(cacheKey);
-      if (cachedQuestions) {
+      if (cachedQuestions && cachedQuestions.length > 0) {
         setQuestions(cachedQuestions);
         setTotalQuestions(cachedQuestions.length);
       } else {
@@ -39,28 +41,40 @@ export default function Home() {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            prompt: 'Buat soal pilihan ganda Asesmen Akhir Semester (AAS) mata pelajaran Ilmu Pengetahuan Sosial kelas 9 SMP. Topik: semua materi. Kembalikan dalam format JSON murni berupa array objek dengan struktur: [{ id, question, options: [string, string, string, string], correctAnswer: number (0-3), explanation }]',
+            topic: 'semua materi',
+            grade: '9',
+            subject: 'Ilmu Pengetahuan Sosial'
           }),
         });
 
         if (!response.ok) {
-          throw new Error('Failed to fetch questions from API');
+          const errData = await response.json();
+          throw new Error(errData.error || 'Failed to fetch questions from API');
         }
 
         const data = await response.json();
         const parsedQuestions: QuizQuestion[] = data.questions;
 
-        await set(cacheKey, parsedQuestions);
+        if (!parsedQuestions || parsedQuestions.length === 0) {
+          throw new Error('Tidak ada soal yang diterima dari AI.');
+        }
 
+        await set(cacheKey, parsedQuestions);
         setQuestions(parsedQuestions);
         setTotalQuestions(parsedQuestions.length);
       }
-
-      setLoading(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Terjadi kesalahan tidak diketahui.');
+    } finally {
       setLoading(false);
     }
+  };
+
+  const startQuiz = () => {
+    setQuizActive(true);
+    setCurrentQuestionIndex(0);
+    setScore(0);
+    setSelectedOption(null);
   };
 
   const handleOptionSelect = (optionIndex: number) => {
@@ -68,9 +82,11 @@ export default function Home() {
   };
 
   const handleNextQuestion = () => {
+    if (selectedOption === null) return;
+
     const correctAnswer = questions[currentQuestionIndex].correctAnswer;
     if (selectedOption === correctAnswer) {
-      setScore((prevScore) => prevScore + 1);
+      setScore((prev) => prev + 1);
     }
 
     if (currentQuestionIndex + 1 < totalQuestions) {
@@ -78,36 +94,41 @@ export default function Home() {
       setSelectedOption(null);
     } else {
       setQuizActive(false);
+      // Selesai kuis, biarkan currentQuestionIndex tetap di akhir untuk layar hasil
+      setCurrentQuestionIndex(totalQuestions);
     }
   };
 
-  const restartQuiz = () => {
-    setCurrentQuestionIndex(0);
-    setSelectedOption(null);
-    setScore(0);
-    setQuizActive(true);
+  const resetCache = async () => {
+    await set(cacheKey, null);
+    loadQuestions();
   };
 
+  // 1. Loading State
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center h-screen bg-zinc-50 dark:bg-black">
-        <div className="flex flex-col items-center justify-center space-y-4">
-          <Image className="w-16 h-16 animate-spin" src="/spinner.svg" alt="Loading" width={32} height={32} />
-          <p className="text-xl text-zinc-600 dark:text-zinc-400">Memuat soal...</p>
+      <div className="flex flex-col items-center justify-center min-h-screen bg-black text-white font-sans p-6">
+        <div className="bg-zinc-900/50 backdrop-blur-xl border border-white/10 p-12 rounded-3xl flex flex-col items-center gap-6 shadow-2xl">
+          <Image className="animate-spin opacity-80" src="/spinner.svg" alt="Loading" width={48} height={48} />
+          <p className="text-xl font-medium tracking-tight text-zinc-400">Menyiapkan Soal IPS...</p>
         </div>
       </div>
     );
   }
 
+  // 2. Error State
   if (error) {
     return (
-      <div className="flex flex-col items-center justify-center h-screen bg-zinc-50 dark:bg-black">
-        <div className="flex flex-col items-center justify-center space-y-4">
-          <Image className="w-16 h-16" src="/error.svg" alt="Error" width={32} height={32} />
-          <p className="text-xl text-red-600 dark:text-red-400">Error: {error}</p>
+      <div className="flex flex-col items-center justify-center min-h-screen bg-black text-white font-sans p-6">
+        <div className="bg-zinc-900/50 backdrop-blur-xl border border-red-500/20 p-10 rounded-3xl flex flex-col items-center text-center max-w-md shadow-2xl">
+          <div className="w-16 h-16 bg-red-500/10 rounded-full flex items-center justify-center mb-6">
+            <span className="text-3xl text-red-500">!</span>
+          </div>
+          <h2 className="text-2xl font-semibold mb-2">Gagal Memuat</h2>
+          <p className="text-zinc-400 mb-8">{error}</p>
           <button
             onClick={loadQuestions}
-            className="mt-4 bg-zinc-500 text-white px-6 py-2 rounded-lg hover:bg-zinc-600 transition-colors"
+            className="w-full py-4 bg-white text-black rounded-2xl font-semibold hover:bg-zinc-200 transition-all active:scale-95"
           >
             Coba Lagi
           </button>
@@ -116,66 +137,55 @@ export default function Home() {
     );
   }
 
-  if (quizActive) {
-    if (currentQuestionIndex >= totalQuestions) {
-      return (
-        <div className="flex flex-col items-center justify-center h-screen bg-zinc-50 dark:bg-black">
-          <div className="flex flex-col items-center justify-center space-y-4">
-            <h1 className="text-4xl font-bold text-zinc-50 dark:text-zinc-500">Hasil Kuiz</h1>
-            <p className="text-2xl text-zinc-600 dark:text-zinc-400">
-              Anda mendapatkan {score} dari {totalQuestions} soal
-            </p>
-            <button
-              onClick={restartQuiz}
-              className="mt-4 bg-zinc-500 text-white px-6 py-2 rounded-lg hover:bg-zinc-600 transition-colors"
-            >
-              Mainkan Kembali
-            </button>
-          </div>
-        </div>
-      );
-    }
-
-    const currentQuestion = questions[currentQuestionIndex];
-
+  // 3. Quiz Active State
+  if (quizActive && currentQuestionIndex < totalQuestions) {
+    const q = questions[currentQuestionIndex];
     return (
-      <div className="flex flex-col items-center justify-center h-screen bg-zinc-50 dark:bg-black">
-        <div className="flex flex-col items-center justify-center w-full max-w-3xl px-16 py-32 bg-white dark:bg-black rounded-xl shadow-xl">
-          <h1 className="text-3xl font-bold text-zinc-500 dark:text-zinc-50 mb-8">
-            Soal {currentQuestionIndex + 1} dari {totalQuestions}
-          </h1>
-
-          <div className="mb-6">
-            <p className="text-xl text-zinc-600 dark:text-zinc-400">{currentQuestion.question}</p>
-          </div>
-
-          <div className="space-y-4">
-            {currentQuestion.options.map((option: string, index: number) => (
-              <div
-                key={index}
-                className="flex items-center justify-between px-6 py-3 rounded-lg border border-zinc-200/30 dark:border-zinc-400/20 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors"
-              >
-                <span className="w-10 text-gray-500">{option}</span>
-                <span
-                  className={`cursor-pointer flex-1 items-center justify-center px-3 py-2 rounded-lg ${selectedOption === index ? 'bg-blue-100 dark:bg-blue-900/30 border-blue-400 dark:border-blue-500' : 'border-transparent hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors'}`}
-                  onClick={() => handleOptionSelect(index)}
-                >
-                  {option}
-                </span>
-              </div>
-            ))}
-          </div>
-
-          <div className="flex items-center justify-between w-full">
-            <div className="text-xl text-zinc-600 dark:text-zinc-400 mb-4">
-              Score: {score} / {currentQuestionIndex + 1}
+      <div className="flex flex-col items-center justify-center min-h-screen bg-black text-white font-sans p-4 sm:p-6">
+        <div className="w-full max-w-2xl bg-zinc-900/40 backdrop-blur-2xl border border-white/10 rounded-[2.5rem] overflow-hidden shadow-2xl">
+          <div className="p-8 sm:p-10">
+            <div className="flex justify-between items-center mb-8">
+              <span className="px-4 py-1.5 bg-white/5 border border-white/10 rounded-full text-sm font-medium text-zinc-400">
+                Soal {currentQuestionIndex + 1} / {totalQuestions}
+              </span>
+              <span className="text-sm font-medium text-blue-400">Score: {score}</span>
             </div>
+
+            <h1 className="text-xl sm:text-2xl font-medium leading-relaxed mb-10">
+              {q.question}
+            </h1>
+
+            <div className="space-y-3 mb-10">
+              {q.options.map((option, idx) => (
+                <button
+                  key={idx}
+                  onClick={() => handleOptionSelect(idx)}
+                  className={`w-full text-left p-5 rounded-2xl border transition-all duration-200 flex items-center gap-4 group ${
+                    selectedOption === idx
+                    ? 'bg-blue-500/20 border-blue-500 text-white shadow-[0_0_20px_rgba(59,130,246,0.2)]'
+                    : 'bg-white/5 border-white/5 text-zinc-300 hover:bg-white/10 hover:border-white/10'
+                  }`}
+                >
+                  <div className={`w-8 h-8 rounded-full border flex items-center justify-center text-sm font-bold shrink-0 transition-colors ${
+                    selectedOption === idx ? 'bg-blue-500 border-blue-500 text-white' : 'border-white/20 text-zinc-500 group-hover:border-white/40'
+                  }`}>
+                    {String.fromCharCode(65 + idx)}
+                  </div>
+                  <span className="text-base sm:text-lg">{option}</span>
+                </button>
+              ))}
+            </div>
+
             <button
               onClick={handleNextQuestion}
-              className="px-6 py-2 bg-zinc-500 text-white rounded-lg hover:bg-zinc-600 transition-colors disabled:opacity-50"
-              disabled={currentQuestionIndex + 1 >= totalQuestions}
+              disabled={selectedOption === null}
+              className={`w-full py-5 rounded-2xl font-bold text-lg transition-all active:scale-[0.98] ${
+                selectedOption !== null
+                ? 'bg-white text-black hover:bg-zinc-200'
+                : 'bg-zinc-800 text-zinc-500 cursor-not-allowed'
+              }`}
             >
-              {currentQuestionIndex + 1 >= totalQuestions ? 'Selesai' : 'Lanjut'}
+              {currentQuestionIndex + 1 === totalQuestions ? 'Lihat Hasil' : 'Lanjut Ke Soal Berikutnya'}
             </button>
           </div>
         </div>
@@ -183,38 +193,81 @@ export default function Home() {
     );
   }
 
+  // 4. Result State
+  if (!quizActive && questions.length > 0 && currentQuestionIndex >= totalQuestions) {
+    const percentage = Math.round((score / totalQuestions) * 100);
+    return (
+      <div className="flex flex-col items-center justify-center min-h-screen bg-black text-white font-sans p-6">
+        <div className="bg-zinc-900/50 backdrop-blur-xl border border-white/10 p-10 rounded-[3rem] flex flex-col items-center text-center max-w-sm shadow-2xl">
+          <div className="relative w-32 h-32 mb-8">
+             <svg className="w-full h-full transform -rotate-90">
+                <circle cx="64" cy="64" r="58" stroke="currentColor" strokeWidth="8" fill="transparent" className="text-white/5" />
+                <circle cx="64" cy="64" r="58" stroke="currentColor" strokeWidth="8" fill="transparent"
+                  strokeDasharray={364.4}
+                  strokeDashoffset={364.4 - (364.4 * percentage) / 100}
+                  className="text-blue-500 transition-all duration-1000"
+                />
+             </svg>
+             <div className="absolute inset-0 flex items-center justify-center text-3xl font-bold">
+               {percentage}%
+             </div>
+          </div>
+          <h2 className="text-3xl font-bold mb-2">Latihan Selesai!</h2>
+          <p className="text-zinc-400 mb-8 text-lg">Kamu menjawab <span className="text-white font-semibold">{score}</span> dari <span className="text-white font-semibold">{totalQuestions}</span> soal dengan benar.</p>
+
+          <div className="flex flex-col w-full gap-3">
+            <button
+              onClick={startQuiz}
+              className="w-full py-4 bg-white text-black rounded-2xl font-bold hover:bg-zinc-200 transition-all active:scale-95"
+            >
+              Ulangi Latihan
+            </button>
+            <button
+              onClick={resetCache}
+              className="w-full py-4 bg-zinc-800 text-white rounded-2xl font-semibold hover:bg-zinc-700 transition-all border border-white/5"
+            >
+              Ganti Soal Baru (AI)
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 5. Initial/Welcome State
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            Latihan Soal AAS SMP
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Pilih jawaban yang tepat untuk setiap soal. Hasilnya akan tersimpan secara otomatis.
-          </p>
+    <div className="flex flex-col items-center justify-center min-h-screen bg-black text-white font-sans p-6 overflow-hidden">
+      {/* Background Decor */}
+      <div className="absolute top-0 left-0 w-full h-full overflow-hidden pointer-events-none opacity-20">
+        <div className="absolute -top-[10%] -left-[10%] w-[50%] h-[50%] bg-blue-600 rounded-full blur-[120px]" />
+        <div className="absolute -bottom-[10%] -right-[10%] w-[50%] h-[50%] bg-zinc-800 rounded-full blur-[120px]" />
+      </div>
+
+      <div className="relative z-10 bg-zinc-900/40 backdrop-blur-3xl border border-white/10 p-12 sm:p-16 rounded-[3.5rem] flex flex-col items-center text-center max-w-xl shadow-2xl">
+        <div className="w-20 h-20 bg-gradient-to-br from-blue-500 to-blue-700 rounded-3xl flex items-center justify-center mb-8 shadow-lg transform rotate-3">
+          <span className="text-4xl font-bold">📖</span>
         </div>
 
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image className="dark:invert h-[14px] w-4" src="/vercel.svg" alt="Vercel logomark" width={16} height={14} />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+        <h1 className="text-4xl sm:text-5xl font-bold tracking-tight mb-4 bg-clip-text text-transparent bg-gradient-to-b from-white to-zinc-500">
+          Ujian IPS SMP
+        </h1>
+
+        <p className="text-zinc-400 text-lg sm:text-xl leading-relaxed mb-12">
+          Asesmen Akhir Semester Kelas 9.<br />
+          Latihan soal cerdas yang didukung oleh Gemini AI.
+        </p>
+
+        <button
+          onClick={startQuiz}
+          className="w-full sm:w-64 py-5 bg-white text-black rounded-[1.5rem] font-bold text-xl hover:bg-zinc-200 transition-all shadow-xl active:scale-95"
+        >
+          Mulai Latihan
+        </button>
+
+        <p className="mt-8 text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">
+          macOS HUD Glassmorphism v1.0
+        </p>
+      </div>
     </div>
   );
 }
