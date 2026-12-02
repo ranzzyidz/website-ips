@@ -8,10 +8,8 @@ import { get, set } from 'idb-keyval';
 interface QuizQuestion {
   id: number | string;
   question: string;
-  type: 'multiple_choice' | 'essay';
-  options?: string[];
-  correctAnswer?: number;
-  answer?: string;
+  options: string[];
+  correctAnswer: number;
   explanation?: string;
 }
 
@@ -22,12 +20,11 @@ export default function Home() {
   const [quizActive, setQuizActive] = useState(false);
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
-  const [essayAnswer, setEssayAnswer] = useState('');
   const [score, setScore] = useState(0);
   const [totalQuestions, setTotalQuestions] = useState(0);
   const [darkMode, setDarkMode] = useState(false);
 
-  const cacheKey = 'quiz-questions';
+  const cacheKey = 'quiz-questions-v2'; // Gunakan key baru untuk reset data lama
 
   useEffect(() => {
     loadQuestions();
@@ -42,7 +39,7 @@ export default function Home() {
     setError(null);
     try {
       const cachedQuestions = await get<QuizQuestion[]>(cacheKey);
-      if (cachedQuestions && cachedQuestions.length > 0) {
+      if (cachedQuestions && cachedQuestions.length >= 20) {
         setQuestions(cachedQuestions);
         setTotalQuestions(cachedQuestions.length);
       } else {
@@ -84,35 +81,23 @@ export default function Home() {
     setCurrentQuestionIndex(0);
     setScore(0);
     setSelectedOption(null);
-    setEssayAnswer('');
   };
 
   const handleOptionSelect = (optionIndex: number) => {
     setSelectedOption(optionIndex);
   };
 
-  const handleEssayChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    setEssayAnswer(e.target.value);
-  };
-
   const handleNextQuestion = () => {
-    if (selectedOption === null && essayAnswer.trim() === '') return;
+    if (selectedOption === null) return;
 
     const q = questions[currentQuestionIndex];
-    if (q.type === 'multiple_choice') {
-      if (selectedOption === q.correctAnswer) {
-        setScore((prev) => prev + 1);
-      }
-    } else {
-      if (essayAnswer.trim().length > 0) {
-        setScore((prev) => prev + 1);
-      }
+    if (selectedOption === q.correctAnswer) {
+      setScore((prev) => prev + 1);
     }
 
     if (currentQuestionIndex + 1 < totalQuestions) {
       setCurrentQuestionIndex((prev) => prev + 1);
       setSelectedOption(null);
-      setEssayAnswer('');
     } else {
       setQuizActive(false);
       setCurrentQuestionIndex(totalQuestions);
@@ -123,7 +108,6 @@ export default function Home() {
     setCurrentQuestionIndex(0);
     setSelectedOption(null);
     setScore(0);
-    setEssayAnswer('');
     setQuizActive(true);
   };
 
@@ -147,8 +131,8 @@ export default function Home() {
     return (
       <div className={`flex flex-col items-center justify-center min-h-screen font-sans p-6 ${bgClass}`}>
         <div className={`backdrop-blur-xl border p-12 rounded-3xl flex flex-col items-center gap-6 shadow-2xl ${cardClass}`}>
-          <Image className="animate-spin opacity-80" src="/spinner.svg" alt="Loading" width={48} height={48} />
-          <p className={`text-xl font-medium tracking-tight ${textMuted}`}>Menyiapkan Soal IPS...</p>
+          <div className="w-12 h-12 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
+          <p className={`text-xl font-medium tracking-tight ${textMuted}`}>Menyiapkan 20 Soal IPS...</p>
         </div>
       </div>
     );
@@ -192,46 +176,32 @@ export default function Home() {
             {q.question}
           </h1>
 
-          {q.type === 'multiple_choice' ? (
-            <div className="space-y-3 mb-10">
-              {q.options!.map((option: string, index: number) => (
-                <button
-                  key={index}
-                  onClick={() => handleOptionSelect(index)}
-                  className={`w-full text-left p-5 rounded-2xl border transition-all duration-200 flex items-center gap-4 group ${
-                    selectedOption === index
-                      ? 'bg-blue-500/10 border-blue-500 text-blue-600 dark:text-blue-400 font-medium'
-                      : darkMode ? 'border-zinc-800 hover:bg-zinc-800/50 text-zinc-300' : 'border-zinc-200 hover:bg-zinc-100 text-zinc-700'
-                  }`}
-                >
-                  <div className={`flex items-center justify-center w-8 h-8 rounded-full border text-sm font-bold ${
-                    selectedOption === index ? 'border-blue-500 bg-blue-500 text-white' : darkMode ? 'border-zinc-700 text-zinc-400' : 'border-zinc-300 text-zinc-600'
-                  }`}>
-                    {String.fromCharCode(65 + index)}
-                  </div>
-                  <span className="text-base sm:text-lg">{option}</span>
-                </button>
-              ))}
-            </div>
-          ) : (
-            <div className="mb-10">
-              <textarea
-                value={essayAnswer}
-                onChange={handleEssayChange}
-                className={`w-full p-5 rounded-2xl border text-base resize-y min-h-[200px] focus:outline-none focus:border-blue-500 transition-all ${
-                  darkMode ? 'border-zinc-800 bg-zinc-950 text-zinc-100' : 'border-zinc-200 bg-white text-zinc-900'
+          <div className="space-y-3 mb-10">
+            {q.options.map((option, index) => (
+              <button
+                key={index}
+                onClick={() => handleOptionSelect(index)}
+                className={`w-full text-left p-5 rounded-2xl border transition-all duration-200 flex items-center gap-4 group ${
+                  selectedOption === index
+                    ? 'bg-blue-500/10 border-blue-500 text-blue-600 dark:text-blue-400 font-medium'
+                    : darkMode ? 'border-zinc-800 hover:bg-zinc-800/50 text-zinc-300' : 'border-zinc-200 hover:bg-zinc-100 text-zinc-700'
                 }`}
-                placeholder="Tulis jawaban uraianmu di sini..."
-                rows={5}
-              />
-            </div>
-          )}
+              >
+                <div className={`flex items-center justify-center w-8 h-8 rounded-full border text-sm font-bold ${
+                  selectedOption === index ? 'border-blue-500 bg-blue-500 text-white' : darkMode ? 'border-zinc-700 text-zinc-400' : 'border-zinc-300 text-zinc-600'
+                }`}>
+                  {String.fromCharCode(65 + index)}
+                </div>
+                <span className="text-base sm:text-lg">{option}</span>
+              </button>
+            ))}
+          </div>
 
           <button
             onClick={handleNextQuestion}
-            disabled={selectedOption === null && essayAnswer.trim() === ''}
+            disabled={selectedOption === null}
             className={`w-full py-5 rounded-2xl font-bold text-lg transition-all active:scale-[0.98] ${
-              selectedOption !== null || essayAnswer.trim() !== ''
+              selectedOption !== null
                 ? darkMode ? 'bg-zinc-100 text-zinc-900 hover:bg-zinc-200' : 'bg-zinc-950 text-zinc-100 hover:bg-zinc-800'
                 : darkMode ? 'bg-zinc-800 text-zinc-600 cursor-not-allowed' : 'bg-zinc-200 text-zinc-400 cursor-not-allowed'
             }`}
@@ -293,8 +263,8 @@ export default function Home() {
       </div>
 
       <div className={`relative z-10 backdrop-blur-3xl border p-12 sm:p-16 rounded-[3.5rem] flex flex-col items-center text-center max-w-xl shadow-2xl ${cardClass}`}>
-        <div className="w-20 h-20 bg-gradient-to-br from-blue-500 to-blue-700 rounded-3xl flex items-center justify-center mb-8 shadow-lg transform rotate-3">
-          <span className="text-3xl">📚</span>
+        <div className="w-20 h-20 bg-gradient-to-br from-blue-500 to-blue-700 rounded-3xl flex items-center justify-center mb-8 shadow-lg transform rotate-3 text-white">
+          <span className="text-3xl font-bold">20</span>
         </div>
 
         <h1 className="text-4xl sm:text-5xl font-bold tracking-tight mb-4">
@@ -303,7 +273,7 @@ export default function Home() {
 
         <p className={`${textMuted} text-lg sm:text-xl leading-relaxed mb-12`}>
           Asesmen Akhir Semester Kelas 9.<br />
-          Latihan soal cerdas yang didukung oleh Gemini AI.
+          20 Soal Pilihan Ganda didukung oleh Gemini AI.
         </p>
 
         <div className="flex items-center gap-4 mb-12 w-full">
@@ -331,7 +301,7 @@ export default function Home() {
 
         <div className={`pt-8 border-t w-full flex flex-col items-center gap-1 ${darkMode ? 'border-zinc-800' : 'border-zinc-200'}`}>
           <p className={`text-xs font-medium uppercase tracking-[0.2em] ${textMuted}`}>Created by</p>
-          <p className="text-sm font-bold">Mhmdxripz (Bryan)</p>
+          <p className="text-sm font-bold italic tracking-wide">Mhmdxripz (Bryan)</p>
         </div>
       </div>
     </div>
