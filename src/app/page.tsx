@@ -7,8 +7,10 @@ import { get, set } from 'idb-keyval';
 interface QuizQuestion {
   id: number | string;
   question: string;
-  options: string[];
-  correctAnswer: number;
+  type: 'multiple_choice' | 'essay';
+  options?: string[];
+  correctAnswer?: number;
+  answer?: string;
   explanation?: string;
 }
 
@@ -19,13 +21,21 @@ export default function Home() {
   const [quizActive, setQuizActive] = useState(false);
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
+  const [essayAnswer, setEssayAnswer] = useState('');
   const [score, setScore] = useState(0);
   const [totalQuestions, setTotalQuestions] = useState(0);
+  const [darkMode, setDarkMode] = useState(false);
 
   const cacheKey = 'quiz-questions';
 
   useEffect(() => {
     loadQuestions();
+    // Load theme preference
+    const savedTheme = localStorage.getItem('theme');
+    if (savedTheme === 'dark' || (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+      setDarkMode(true);
+      document.documentElement.classList.add('dark');
+    }
   }, []);
 
   const loadQuestions = async () => {
@@ -75,26 +85,38 @@ export default function Home() {
     setCurrentQuestionIndex(0);
     setScore(0);
     setSelectedOption(null);
+    setEssayAnswer('');
   };
 
   const handleOptionSelect = (optionIndex: number) => {
     setSelectedOption(optionIndex);
   };
 
-  const handleNextQuestion = () => {
-    if (selectedOption === null) return;
+  const handleEssayChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    setEssayAnswer(e.target.value);
+  };
 
-    const correctAnswer = questions[currentQuestionIndex].correctAnswer;
-    if (selectedOption === correctAnswer) {
-      setScore((prev) => prev + 1);
+  const handleNextQuestion = () => {
+    if (selectedOption === null && essayAnswer.trim() === '') return;
+
+    const q = questions[currentQuestionIndex];
+    if (q.type === 'multiple_choice') {
+      if (selectedOption === q.correctAnswer) {
+        setScore((prev) => prev + 1);
+      }
+    } else {
+      // For essay, we count it as correct if answered (teacher will review)
+      if (essayAnswer.trim().length > 0) {
+        setScore((prev) => prev + 1);
+      }
     }
 
     if (currentQuestionIndex + 1 < totalQuestions) {
       setCurrentQuestionIndex((prev) => prev + 1);
       setSelectedOption(null);
+      setEssayAnswer('');
     } else {
       setQuizActive(false);
-      // Selesai kuis, biarkan currentQuestionIndex tetap di akhir untuk layar hasil
       setCurrentQuestionIndex(totalQuestions);
     }
   };
@@ -104,13 +126,25 @@ export default function Home() {
     loadQuestions();
   };
 
+  const toggleDarkMode = () => {
+    const newMode = !darkMode;
+    setDarkMode(newMode);
+    if (newMode) {
+      document.documentElement.classList.add('dark');
+      localStorage.setItem('theme', 'dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+      localStorage.setItem('theme', 'light');
+    }
+  };
+
   // 1. Loading State
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-screen bg-black text-white font-sans p-6">
-        <div className="bg-zinc-900/50 backdrop-blur-xl border border-white/10 p-12 rounded-3xl flex flex-col items-center gap-6 shadow-2xl">
+      <div className={`flex flex-col items-center justify-center min-h-screen font-sans p-6 ${darkMode ? 'bg-black text-white' : 'bg-zinc-50 text-black'}`}>
+        <div className={`bg-zinc-900/50 backdrop-blur-xl border border-white/10 p-12 rounded-3xl flex flex-col items-center gap-6 shadow-2xl ${darkMode ? 'text-white' : 'text-black'}`}>
           <Image className="animate-spin opacity-80" src="/spinner.svg" alt="Loading" width={48} height={48} />
-          <p className="text-xl font-medium tracking-tight text-zinc-400">Menyiapkan Soal IPS...</p>
+          <p className="text-xl font-medium tracking-tight">Menyiapkan Soal IPS...</p>
         </div>
       </div>
     );
@@ -119,8 +153,8 @@ export default function Home() {
   // 2. Error State
   if (error) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-screen bg-black text-white font-sans p-6">
-        <div className="bg-zinc-900/50 backdrop-blur-xl border border-red-500/20 p-10 rounded-3xl flex flex-col items-center text-center max-w-md shadow-2xl">
+      <div className={`flex flex-col items-center justify-center min-h-screen font-sans p-6 ${darkMode ? 'bg-black text-white' : 'bg-zinc-50 text-black'}`}>
+        <div className={`bg-zinc-900/50 backdrop-blur-xl border border-red-500/20 p-10 rounded-3xl flex flex-col items-center text-center max-w-md shadow-2xl ${darkMode ? 'text-white' : 'text-black'}`}>
           <div className="w-16 h-16 bg-red-500/10 rounded-full flex items-center justify-center mb-6">
             <span className="text-3xl text-red-500">!</span>
           </div>
@@ -141,8 +175,8 @@ export default function Home() {
   if (quizActive && currentQuestionIndex < totalQuestions) {
     const q = questions[currentQuestionIndex];
     return (
-      <div className="flex flex-col items-center justify-center min-h-screen bg-black text-white font-sans p-4 sm:p-6">
-        <div className="w-full max-w-2xl bg-zinc-900/40 backdrop-blur-2xl border border-white/10 rounded-[2.5rem] overflow-hidden shadow-2xl">
+      <div className={`flex flex-col items-center justify-center min-h-screen font-sans p-4 sm:p-6 ${darkMode ? 'bg-black' : 'bg-zinc-50'}`}>
+        <div className={`w-full max-w-2xl bg-zinc-900/40 backdrop-blur-2xl border border-white/10 rounded-[2.5rem] overflow-hidden shadow-2xl ${darkMode ? 'text-white' : 'text-black'}`}>
           <div className="p-8 sm:p-10">
             <div className="flex justify-between items-center mb-8">
               <span className="px-4 py-1.5 bg-white/5 border border-white/10 rounded-full text-sm font-medium text-zinc-400">
@@ -151,36 +185,47 @@ export default function Home() {
               <span className="text-sm font-medium text-blue-400">Score: {score}</span>
             </div>
 
-            <h1 className="text-xl sm:text-2xl font-medium leading-relaxed mb-10">
+            <h1 className={`text-xl sm:text-2xl font-medium leading-relaxed mb-10 ${darkMode ? 'text-white' : 'text-black'}`}>
               {q.question}
             </h1>
 
-            <div className="space-y-3 mb-10">
-              {q.options.map((option, idx) => (
-                <button
-                  key={idx}
-                  onClick={() => handleOptionSelect(idx)}
-                  className={`w-full text-left p-5 rounded-2xl border transition-all duration-200 flex items-center gap-4 group ${
-                    selectedOption === idx
-                    ? 'bg-blue-500/20 border-blue-500 text-white shadow-[0_0_20px_rgba(59,130,246,0.2)]'
-                    : 'bg-white/5 border-white/5 text-zinc-300 hover:bg-white/10 hover:border-white/10'
-                  }`}
-                >
-                  <div className={`w-8 h-8 rounded-full border flex items-center justify-center text-sm font-bold shrink-0 transition-colors ${
-                    selectedOption === idx ? 'bg-blue-500 border-blue-500 text-white' : 'border-white/20 text-zinc-500 group-hover:border-white/40'
-                  }`}>
-                    {String.fromCharCode(65 + idx)}
-                  </div>
-                  <span className="text-base sm:text-lg">{option}</span>
-                </button>
-              ))}
-            </div>
+            {q.type === 'multiple_choice' ? (
+              <div className="space-y-3 mb-10">
+                {q.options!.map((option, idx) => (
+                  <button
+                    key={idx}
+                    onClick={() => handleOptionSelect(idx)}
+                    className={`w-full text-left p-5 rounded-2xl border transition-all duration-200 flex items-center gap-4 group ${
+                      selectedOption === idx
+                      ? 'bg-blue-500/20 border-blue-500 text-white shadow-[0_0_20px_rgba(59,130,246,0.2)]'
+                      : 'bg-white/5 border-white/5 text-zinc-300 hover:bg-white/10 hover:border-white/10'
+                    }`}
+                  >
+                    <div className={`w-8 h-8 rounded-full border flex items-center justify-center text-sm font-bold shrink-0 transition-colors ${
+                      selectedOption === idx ? 'bg-blue-500 border-blue-500 text-white' : 'border-white/20 text-zinc-500 group-hover:border-white/40'
+                    }`}>
+                      {String.fromCharCode(65 + idx)}
+                    </div>
+                    <span className="text-base sm:text-lg">{option}</span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="mb-10">
+                <textarea
+                  value={essayAnswer}
+                  onChange={handleEssayChange}
+                  className="w-full p-5 rounded-2xl border border-white/5 bg-white/5 text-base resize-y min-h-[200px] focus:outline-none focus:border-blue-500 transition-all"
+                  placeholder="Tulis jawabanmu di sini..."
+                />
+              </div>
+            )}
 
             <button
               onClick={handleNextQuestion}
-              disabled={selectedOption === null}
+              disabled={selectedOption === null && essayAnswer.trim() === ''}
               className={`w-full py-5 rounded-2xl font-bold text-lg transition-all active:scale-[0.98] ${
-                selectedOption !== null
+                selectedOption !== null || essayAnswer.trim() !== ''
                 ? 'bg-white text-black hover:bg-zinc-200'
                 : 'bg-zinc-800 text-zinc-500 cursor-not-allowed'
               }`}
@@ -197,8 +242,8 @@ export default function Home() {
   if (!quizActive && questions.length > 0 && currentQuestionIndex >= totalQuestions) {
     const percentage = Math.round((score / totalQuestions) * 100);
     return (
-      <div className="flex flex-col items-center justify-center min-h-screen bg-black text-white font-sans p-6">
-        <div className="bg-zinc-900/50 backdrop-blur-xl border border-white/10 p-10 rounded-[3rem] flex flex-col items-center text-center max-w-sm shadow-2xl">
+      <div className={`flex flex-col items-center justify-center min-h-screen font-sans p-6 ${darkMode ? 'bg-black' : 'bg-zinc-50'}`}>
+        <div className={`bg-zinc-900/50 backdrop-blur-xl border border-white/10 p-10 rounded-[3rem] flex flex-col items-center text-center max-w-sm shadow-2xl ${darkMode ? 'text-white' : 'text-black'}`}>
           <div className="relative w-32 h-32 mb-8">
              <svg className="w-full h-full transform -rotate-90">
                 <circle cx="64" cy="64" r="58" stroke="currentColor" strokeWidth="8" fill="transparent" className="text-white/5" />
@@ -236,37 +281,48 @@ export default function Home() {
 
   // 5. Initial/Welcome State
   return (
-    <div className="flex flex-col items-center justify-center min-h-screen bg-black text-white font-sans p-6 overflow-hidden">
+    <div className={`flex flex-col items-center justify-center min-h-screen font-sans p-6 overflow-hidden ${darkMode ? 'bg-black text-white' : 'bg-zinc-50 text-black'}`}>
       {/* Background Decor */}
       <div className="absolute top-0 left-0 w-full h-full overflow-hidden pointer-events-none opacity-20">
         <div className="absolute -top-[10%] -left-[10%] w-[50%] h-[50%] bg-blue-600 rounded-full blur-[120px]" />
         <div className="absolute -bottom-[10%] -right-[10%] w-[50%] h-[50%] bg-zinc-800 rounded-full blur-[120px]" />
       </div>
 
-      <div className="relative z-10 bg-zinc-900/40 backdrop-blur-3xl border border-white/10 p-12 sm:p-16 rounded-[3.5rem] flex flex-col items-center text-center max-w-xl shadow-2xl">
+      <div className={`relative z-10 bg-zinc-900/40 backdrop-blur-3xl border border-white/10 p-12 sm:p-16 rounded-[3.5rem] flex flex-col items-center text-center max-w-xl shadow-2xl ${darkMode ? 'text-white' : 'text-black'}`}>
         <div className="w-20 h-20 bg-gradient-to-br from-blue-500 to-blue-700 rounded-3xl flex items-center justify-center mb-8 shadow-lg transform rotate-3">
           <span className="text-4xl font-bold">📖</span>
         </div>
 
-        <h1 className="text-4xl sm:text-5xl font-bold tracking-tight mb-4 bg-clip-text text-transparent bg-gradient-to-b from-white to-zinc-500">
-          Ujian IPS SMP
-        </h1>
+        <h1 className="text-4xl sm:text-5xl font-bold tracking-tight mb-4">Ujian IPS SMP</h1>
 
         <p className="text-zinc-400 text-lg sm:text-xl leading-relaxed mb-12">
           Asesmen Akhir Semester Kelas 9.<br />
           Latihan soal cerdas yang didukung oleh Gemini AI.
         </p>
 
-        <button
-          onClick={startQuiz}
-          className="w-full sm:w-64 py-5 bg-white text-black rounded-[1.5rem] font-bold text-xl hover:bg-zinc-200 transition-all shadow-xl active:scale-95"
-        >
-          Mulai Latihan
-        </button>
+        <div className="flex items-center gap-4 mb-12">
+          <button
+            onClick={toggleDarkMode}
+            className={`w-12 h-12 rounded-full border p-1 flex items-center justify-center transition-all ${
+              darkMode
+              ? 'bg-yellow-500 text-black border-yellow-500'
+              : 'bg-white text-black border-white/10'
+            }`}
+          >
+            {darkMode ? '☀️' : '🌙'}
+          </button>
+          <button
+            onClick={startQuiz}
+            className="flex-1 py-5 bg-white text-black rounded-[1.5rem] font-bold text-xl hover:bg-zinc-200 transition-all shadow-xl active:scale-95"
+          >
+            Mulai Latihan
+          </button>
+        </div>
 
-        <p className="mt-8 text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">
-          macOS HUD Glassmorphism v1.0
-        </p>
+        <div className="mt-12 pt-8 border-t border-white/10 flex flex-col items-center gap-2">
+          <p className="text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">Created by</p>
+          <p className="text-sm font-bold">Mhmdxripz (Bryan)</p>
+        </div>
       </div>
     </div>
   );
