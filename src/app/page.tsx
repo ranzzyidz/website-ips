@@ -100,7 +100,6 @@ export default function Home() {
       setSelectedOption(null);
     } else {
       setQuizActive(false);
-      setCurrentQuestionIndex(totalQuestions);
     }
   };
 
@@ -183,7 +182,7 @@ export default function Home() {
                 onClick={() => handleOptionSelect(index)}
                 className={`w-full text-left p-5 rounded-2xl border transition-all duration-200 flex items-center gap-4 group ${
                   selectedOption === index
-                    ? 'bg-blue-500/10 border-blue-500 text-blue-600 dark:text-blue-400 font-medium'
+                    ? 'bg-accent-soft border-accent text-accent-ink font-medium'
                     : darkMode ? 'border-zinc-800 hover:bg-zinc-800/50 text-zinc-300' : 'border-zinc-200 hover:bg-zinc-100 text-zinc-700'
                 }`}
               >
@@ -225,7 +224,7 @@ export default function Home() {
                 <circle cx="64" cy="64" r="58" stroke="currentColor" strokeWidth="8" fill="transparent"
                   strokeDasharray={364.4}
                   strokeDashoffset={364.4 - (364.4 * percentage) / 100}
-                  className="text-blue-500 transition-all duration-1000" />
+                  className="text-accent-soft transition-all duration-1000" />
              </svg>
              <div className="absolute inset-0 flex items-center justify-center text-3xl font-bold">
                {percentage}%
