@@ -1,0 +1,7 @@
+<svg width="32" height="32" viewBox="0 0 50 50" xmlns="http://www.w3.org/2000/svg">
+  <circle cx="25" cy="25" r="20" stroke="#ccc" stroke-width="2" fill="none" class="animate-spin" />
+  <path d="M25 5a20 20 0 0 1 0 40" stroke="#ccc" stroke-width="2" fill="none" />
+  <path d="M5 25a20 20 0 0 1 40 0" stroke="#ccc" stroke-width="2" fill="none" />
+  <path d="M35 25a20 20 0 0 1 0-40" stroke="#ccc" stroke-width="2" fill="none" />
+  <path d="M5 35a20 20 0 0 1 40 0" stroke="#ccc" stroke-width="2" fill="none" />
+</svg>
